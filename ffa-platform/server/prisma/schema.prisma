@@ -1,0 +1,317 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+enum AccountStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+enum Level {
+  OL
+  AL
+  TVEE_INTERMEDIATE
+  TVEE_ADVANCED
+  OTHER
+}
+enum ResourceType {
+  PDF
+  VIDEO
+  IMAGE
+  AUDIO
+  PRESENTATION
+  TEXT
+}
+enum NotificationType {
+  GENERAL
+  REGISTRATION
+  CLASS
+  ASSIGNMENT
+  RESULT
+  ANNOUNCEMENT
+}
+
+model User {
+  id                String             @id @default(cuid())
+  studentId         String?            @unique
+  name              String
+  email             String             @unique
+  phone             String?
+  passwordHash      String
+  role              Role               @default(STUDENT)
+  status            AccountStatus      @default(PENDING)
+  school            String?
+  level             Level?
+  academicYear      String?
+  profileImage      String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  studentSubjects   StudentSubject[]
+  teacherSubjects   TeacherSubject[]
+  resources         Resource[]
+  announcements     Announcement[]
+  notifications     Notification[]
+  assignmentsCreated Assignment[]      @relation("AssignmentCreator")
+  submissions       Submission[]
+  auditLogs         AuditLog[]
+}
+
+model StudentIdCounter {
+  key   String @id
+  value Int    @default(0)
+}
+
+model Subject {
+  id          String           @id @default(cuid())
+  name        String
+  code        String?
+  level       Level
+  description String?
+  createdAt   DateTime         @default(now())
+  students    StudentSubject[]
+  teachers    TeacherSubject[]
+  courses     Course[]
+  papers      PastPaper[]
+}
+
+model StudentSubject {
+  id        String  @id @default(cuid())
+  studentId String
+  subjectId String
+  student   User    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  @@unique([studentId, subjectId])
+}
+
+model TeacherSubject {
+  id        String  @id @default(cuid())
+  teacherId String
+  subjectId String
+  teacher   User    @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  @@unique([teacherId, subjectId])
+}
+
+model Course {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  level       Level
+  subjectId   String
+  subject     Subject  @relation(fields: [subjectId], references: [id])
+  createdAt   DateTime @default(now())
+  lessons     Lesson[]
+}
+
+model Lesson {
+  id        String     @id @default(cuid())
+  title     String
+  content   String?
+  courseId  String
+  course    Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  resources Resource[]
+  createdAt DateTime   @default(now())
+}
+
+model Resource {
+  id           String       @id @default(cuid())
+  title        String
+  description  String?
+  type         ResourceType
+  url          String
+  isPaid       Boolean      @default(false)
+  price        Int?
+  subjectId    String?
+  lessonId     String?
+  uploadedById String
+  uploadedBy   User         @relation(fields: [uploadedById], references: [id])
+  lesson       Lesson?      @relation(fields: [lessonId], references: [id])
+  createdAt    DateTime     @default(now())
+}
+
+model PastPaper {
+  id           String     @id @default(cuid())
+  title        String
+  level        Level
+  subjectId    String
+  year         Int
+  paperNumber  String?
+  fileUrl      String
+  sourceName   String?
+  sourceUrl    String?
+  isAuthorised Boolean    @default(false)
+  subject      Subject    @relation(fields: [subjectId], references: [id])
+  solutions    Solution[]
+  createdAt    DateTime   @default(now())
+}
+
+model Solution {
+  id          String    @id @default(cuid())
+  title       String
+  fileUrl     String
+  isOfficial  Boolean   @default(false)
+  pastPaperId String
+  pastPaper   PastPaper @relation(fields: [pastPaperId], references: [id], onDelete: Cascade)
+  uploadedById String
+  createdAt   DateTime  @default(now())
+}
+
+model Announcement {
+  id         String   @id @default(cuid())
+  title      String
+  body       String
+  sourceName String?
+  sourceUrl  String?
+  published  Boolean  @default(false)
+  authorId   String
+  author     User     @relation(fields: [authorId], references: [id])
+  createdAt  DateTime @default(now())
+}
+
+model TimetableEvent {
+  id          String   @id @default(cuid())
+  title       String
+  subjectName String
+  teacherName String?
+  startsAt    DateTime
+  endsAt      DateTime
+  meetingUrl  String?
+  level       Level
+  createdAt   DateTime @default(now())
+}
+
+model Assignment {
+  id           String       @id @default(cuid())
+  title        String
+  instructions String
+  dueAt        DateTime?
+  subjectName  String
+  creatorId    String
+  creator      User         @relation("AssignmentCreator", fields: [creatorId], references: [id])
+  submissions  Submission[]
+  createdAt    DateTime     @default(now())
+}
+
+model Submission {
+  id           String     @id @default(cuid())
+  assignmentId String
+  studentId    String
+  fileUrl      String?
+  answerText   String?
+  score        Float?
+  feedback     String?
+  submittedAt  DateTime   @default(now())
+  assignment   Assignment @relation(fields: [assignmentId], references: [id])
+  student      User       @relation(fields: [studentId], references: [id])
+  @@unique([assignmentId, studentId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  type      NotificationType @default(GENERAL)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Streak {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  current          Int      @default(0)
+  longest          Int      @default(0)
+  lastActivityDate DateTime?
+}
+
+model DailyGoal {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime
+  title     String
+  completed Boolean  @default(false)
+  points    Int      @default(0)
+  @@unique([userId, date, title])
+}
+
+model PointTransaction {
+  id          String   @id @default(cuid())
+  userId      String
+  amount      Int
+  reason      String
+  referenceId String?
+  createdAt   DateTime @default(now())
+  @@unique([userId, reason, referenceId])
+}
+
+model Achievement {
+  id       String   @id @default(cuid())
+  userId   String
+  code     String
+  title    String
+  earnedAt DateTime @default(now())
+  @@unique([userId, code])
+}
+
+model Quiz {
+  id              String     @id @default(cuid())
+  title           String
+  subjectName     String
+  level           Level
+  durationMinutes Int
+  published       Boolean    @default(false)
+  createdAt       DateTime   @default(now())
+  questions       Question[]
+}
+
+model Question {
+  id            String  @id @default(cuid())
+  quizId        String
+  prompt        String
+  options       Json?
+  correctAnswer String?
+  marks         Float   @default(1)
+  quiz          Quiz    @relation(fields: [quizId], references: [id], onDelete: Cascade)
+}
+
+model QuizAttempt {
+  id          String    @id @default(cuid())
+  quizId      String
+  studentId   String
+  answers     Json
+  score       Float?
+  startedAt   DateTime  @default(now())
+  submittedAt DateTime?
+}
+
+model Payment {
+  id                String   @id @default(cuid())
+  userId            String
+  provider          String
+  providerReference String   @unique
+  amount            Int
+  currency          String   @default("XAF")
+  status            String   @default("PENDING")
+  createdAt         DateTime @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String
+  targetType String
+  targetId   String?
+  createdAt  DateTime @default(now())
+  actor      User     @relation(fields: [actorId], references: [id])
+}
